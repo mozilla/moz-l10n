@@ -53,7 +53,8 @@ def fluent_parse(
     Messages with no value will have an empty pattern assigned as their Entry.value.
 
     Function names are lower-cased, so e.g. the Fluent `NUMBER` is `number` in the Resource.
-    Original Fluent function names are stored as `@fluent-fn` expression attributes.
+    Original Fluent function names are stored as `@fluent-fn` expression attributes,
+    except on plural `NUMBER($x)` selectors.
 
     The parsed resource will not include any metadata.
     """
@@ -146,7 +147,8 @@ def fluent_parse_entry(
     Messages with no value will have an empty pattern assigned as their Entry.value.
 
     Function names are lower-cased, so e.g. the Fluent `NUMBER` is `number` in the result.
-    Original Fluent function names are stored as `@fluent-fn` expression attributes.
+    Original Fluent function names are stored as `@fluent-fn` expression attributes,
+    except on plural `NUMBER($x)` selectors.
     """
     if isinstance(source, str):
         ftl_entry = FluentParser().parse_entry(source)
@@ -166,7 +168,8 @@ def fluent_parse_message(source: str) -> Message:
     Parse a Fluent pattern into a Message.
 
     Function names are lower-cased, so e.g. the Fluent `NUMBER` is `number` in the result.
-    Original Fluent function names are stored as `@fluent-fn` expression attributes.
+    Original Fluent function names are stored as `@fluent-fn` expression attributes,
+    except on plural `NUMBER($x)` selectors.
 
     Leading and trailing whitespace is stripped.
     """
@@ -283,7 +286,11 @@ def message(ftl_pattern: ftl.Pattern) -> Message:
         selectors = []
         for expr in sel_expressions:
             name = expr.arg.name if isinstance(expr.arg, VariableRef) else None
-            if name is None or expr.attributes.get("fluent-fn") is not None:
+            if (
+                name is None
+                or name in declarations
+                or expr.attributes.get("fluent-fn") is not None
+            ):
                 stem = name or "sel"
                 name = None
                 i = 0
@@ -349,19 +356,26 @@ def find_selectors(
 
 def select_expression(ftl_sel: ftl.InlineExpression, keys: list[Key]) -> Expression:
     plural_categories = ("zero", "one", "two", "few", "many", "other")
+    is_plural = all(
+        is_numeric or name in plural_categories for name, is_numeric, _ in keys
+    )
     if isinstance(ftl_sel, ftl.VariableReference):
-        name = (
-            "number"
-            if all(
-                is_numeric or name in plural_categories for name, is_numeric, _ in keys
-            )
-            else "string"
-        )
+        name = "number" if is_plural else "string"
         return Expression(VariableRef(ftl_sel.id.name), name)
     elif isinstance(ftl_sel, ftl.StringLiteral):
         return Expression(literal_value(ftl_sel), "string")
     else:
-        return inline_expression(ftl_sel)
+        expr = inline_expression(ftl_sel)
+        # A plural `NUMBER($x)` selector means the same as `$x`,
+        # which is how it gets serialized.
+        if (
+            is_plural
+            and expr.attributes.get("fluent-fn") == "NUMBER"
+            and isinstance(expr.arg, VariableRef)
+            and not expr.options
+        ):
+            del expr.attributes["fluent-fn"]
+        return expr
 
 
 def inline_expression(exp: ftl.InlineExpression) -> Expression:

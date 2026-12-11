@@ -177,7 +177,7 @@ function message(ftlPattern: FTL.Pattern): Message {
     const sel: string[] = []
     for (const expr of selExpressions) {
       let name = expr.$
-      if (!name || expr.attr?.['fluent-fn']) {
+      if (!name || sel.includes(name) || expr.attr?.['fluent-fn']) {
         const stem = name || 'sel'
         let i = 0
         do {
@@ -262,15 +262,26 @@ function selectExpression(
   ftlSel: FTL.InlineExpression,
   keys: Key[]
 ): Expression {
+  const isPlural = keys.every(
+    (k) => k.isNumeric || pluralCategories.has(k.name)
+  )
   if (ftlSel instanceof FTL.VariableReference) {
-    const fn = keys.every((k) => k.isNumeric || pluralCategories.has(k.name))
-      ? 'number'
-      : 'string'
-    return { $: ftlSel.id.name, fn }
+    return { $: ftlSel.id.name, fn: isPlural ? 'number' : 'string' }
   } else if (ftlSel instanceof FTL.StringLiteral) {
     return { _: ftlSel.value, fn: 'string' }
   } else {
-    return expression(ftlSel, true)
+    const expr = expression(ftlSel, true)
+    // A plural `NUMBER($x)` selector means the same as `$x`,
+    // which is how it gets serialized.
+    if (
+      isPlural &&
+      expr.attr?.['fluent-fn'] === 'NUMBER' &&
+      expr.$ &&
+      !expr.opt
+    ) {
+      delete expr.attr
+    }
+    return expr
   }
 }
 
