@@ -268,6 +268,118 @@ describe('entry', () => {
     }
   )
 
+  ok(
+    'number-plural-selector',
+    ftl`
+    number-plural-selector =
+        { NUMBER($num) ->
+            [one] One item
+           *[other] { $num } items
+        }
+
+    `,
+    {
+      '=': {
+        decl: { num: { $: 'num', fn: 'number' } },
+        sel: ['num'],
+        alt: [
+          { keys: ['one'], pat: ['One item'] },
+          { keys: [{ '*': 'other' }], pat: [{ $: 'num' }, ' items'] }
+        ]
+      }
+    },
+    ftl`
+    number-plural-selector =
+        { $num ->
+            [one] One item
+           *[other] { $num } items
+        }
+
+    `
+  )
+
+  test('plural NUMBER() selector round trip', () => {
+    const res = fluentParseEntry(ftl`
+    round-trip =
+        { NUMBER($num) ->
+            [one] One item
+           *[other] { $num } items
+        }
+    `)
+    expect(fluentParseEntry(fluentSerializeEntry(...res))).toEqual(res)
+  })
+
+  // The serializer still drops NUMBER() here, so this does not round-trip.
+  ok(
+    'number-selector-with-other-keys',
+    ftl`
+    number-selector-with-other-keys =
+        { NUMBER($num) ->
+            [foo] Foo
+           *[other] Other
+        }
+
+    `,
+    {
+      '=': {
+        decl: {
+          num_1: { $: 'num', fn: 'number', attr: { 'fluent-fn': 'NUMBER' } }
+        },
+        sel: ['num_1'],
+        alt: [
+          { keys: ['foo'], pat: ['Foo'] },
+          { keys: [{ '*': 'other' }], pat: ['Other'] }
+        ]
+      }
+    },
+    ftl`
+    number-selector-with-other-keys =
+        { $num ->
+            [foo] Foo
+           *[other] Other
+        }
+
+    `
+  )
+
+  test('selectors sharing a variable', () => {
+    const res = fluentParseEntry(ftl`
+    shared =
+        { $num ->
+            [foo] A
+           *[bar] B
+        }{ NUMBER($num) ->
+            [one] C
+           *[other] D
+        }
+    `)
+    expect(res[1]['=']).toHaveProperty('decl', {
+      num: { $: 'num', fn: 'string' },
+      num_1: { $: 'num', fn: 'number' }
+    })
+    expect(res[1]['=']).toHaveProperty('sel', ['num', 'num_1'])
+    expect(fluentParseEntry(fluentSerializeEntry(...res))).toEqual(res)
+  })
+
+  test('selectors sharing a variable with different key types', () => {
+    const res = fluentParseEntry(ftl`
+    shared =
+        { $num ->
+            [foo] A
+           *[bar] B
+        }{ $num ->
+            [one] C
+           *[other] D
+        }
+    `)
+    expect(res[1]['=']).toHaveProperty('decl', {
+      num: { $: 'num', fn: 'string' },
+      num_1: { $: 'num', fn: 'number' }
+    })
+    expect(res[1]['=']).toHaveProperty('sel', ['num', 'num_1'])
+    expect(fluentParseEntry(fluentSerializeEntry(...res))).toEqual(res)
+  })
+
   ok('-term-with-attr', '-term-with-attr = body\n    .attr = value\n', {
     '=': ['body'],
     '+': { attr: ['value'] }
