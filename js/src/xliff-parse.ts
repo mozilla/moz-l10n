@@ -44,7 +44,7 @@ export function xliffParsePattern(
 
 // # https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Strings/Articles/formatSpecifiers.html
 const printf =
-  /%([1-9]\$)?[-#+ 0,]?[0-9.]*(?:(?:hh?|ll?|qztj)[douxX]|L[aAeEfFgG]|[@%aAcCdDeEfFgGoOspSuUxX])/g
+  /%([1-9]\$)?(?:#@([a-zA-Z_]\w*)@|[-#+ 0,]?[0-9.]*(?:(?:hh?|ll?|qztj)[douxX]|L[aAeEfFgG]|[@%aAcCdDeEfFgGoOspSuUxX]))/g
 
 function* parseElement(
   el: Element,
@@ -65,6 +65,11 @@ function* parseElement(
         const attr = Object.create(null)
         attr.source = ms
         const n = m[1]?.[0] ?? ''
+        if (m[2]) {
+          attr.substitution = n || true
+          yield { $: m[2], fn: 'substitution', attr }
+          continue
+        }
         if (n) attr.index = n
         switch (ms.at(-1)) {
           case '%':
