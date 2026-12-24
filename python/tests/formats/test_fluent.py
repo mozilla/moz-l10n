@@ -273,6 +273,80 @@ class TestFluent(TestCase):
             }"""
         )
 
+    def test_number_selector_round_trip(self):
+        for key in ("one", "foo"):
+            src = dedent(
+                f"""\
+                {{ NUMBER($num) ->
+                    [{key}] One item
+                   *[other] {{ $num }} items
+                }}"""
+            )
+            msg = fluent_parse_message(src)
+            assert msg == SelectMessage(
+                declarations={
+                    "num_1": Expression(
+                        VariableRef("num"), "number", attributes={"fluent-fn": "NUMBER"}
+                    )
+                },
+                selectors=(VariableRef("num_1"),),
+                variants={
+                    (key,): ["One item"],
+                    (CatchallKey("other"),): [Expression(VariableRef("num")), " items"],
+                },
+            )
+            assert fluent_serialize_message(msg) == src
+
+    def test_number_selector_with_no_fluent_fn(self):
+        msg = SelectMessage(
+            declarations={"num": Expression(VariableRef("num"), "number")},
+            selectors=(VariableRef("num"),),
+            variants={("one",): ["One"], (CatchallKey("other"),): ["Other"]},
+        )
+        assert fluent_serialize_message(msg).startswith("{ $num ->")
+
+    def test_number_and_plain_selectors_are_separate(self):
+        msg = fluent_parse_message(
+            """
+            { $num ->
+                [one] A
+               *[other] B
+            }{ NUMBER($num) ->
+                [one] C
+               *[other] D
+            }
+            """
+        )
+        assert isinstance(msg, SelectMessage)
+        assert msg.declarations == {
+            "num": Expression(VariableRef("num"), "number"),
+            "num_1": Expression(
+                VariableRef("num"), "number", attributes={"fluent-fn": "NUMBER"}
+            ),
+        }
+        assert msg.selectors == (VariableRef("num"), VariableRef("num_1"))
+        assert fluent_parse_message(fluent_serialize_message(msg)) == msg
+
+    def test_selectors_sharing_a_variable_with_different_key_types(self):
+        msg = fluent_parse_message(
+            """
+            { $num ->
+                [foo] A
+               *[bar] B
+            }{ $num ->
+                [one] C
+               *[other] D
+            }
+            """
+        )
+        assert isinstance(msg, SelectMessage)
+        assert msg.declarations == {
+            "num": Expression(VariableRef("num"), "string"),
+            "num_1": Expression(VariableRef("num"), "number"),
+        }
+        assert msg.selectors == (VariableRef("num"), VariableRef("num_1"))
+        assert fluent_parse_message(fluent_serialize_message(msg)) == msg
+
     def test_resource(self):
         res = fluent_parse(
             dedent(

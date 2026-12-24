@@ -177,7 +177,7 @@ function message(ftlPattern: FTL.Pattern): Message {
     const sel: string[] = []
     for (const expr of selExpressions) {
       let name = expr.$
-      if (!name || expr.attr?.['fluent-fn']) {
+      if (!name || sel.includes(name) || expr.attr?.['fluent-fn']) {
         const stem = name || 'sel'
         let i = 0
         do {
@@ -248,6 +248,7 @@ const exprEqual = (a: Expression, b: Expression) =>
   a.$ === b.$ &&
   a._ === b._ &&
   a.fn === b.fn &&
+  a.attr?.['fluent-fn'] === b.attr?.['fluent-fn'] &&
   (a.opt === b.opt || JSON.stringify(a.opt) === JSON.stringify(b.opt))
 
 function variantKey(v: FTL.Variant): Key {
