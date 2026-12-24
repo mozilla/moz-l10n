@@ -248,6 +248,7 @@ const exprEqual = (a: Expression, b: Expression) =>
   a.$ === b.$ &&
   a._ === b._ &&
   a.fn === b.fn &&
+  a.attr?.['fluent-fn'] === b.attr?.['fluent-fn'] &&
   (a.opt === b.opt || JSON.stringify(a.opt) === JSON.stringify(b.opt))
 
 function variantKey(v: FTL.Variant): Key {
@@ -262,26 +263,15 @@ function selectExpression(
   ftlSel: FTL.InlineExpression,
   keys: Key[]
 ): Expression {
-  const isPlural = keys.every(
-    (k) => k.isNumeric || pluralCategories.has(k.name)
-  )
   if (ftlSel instanceof FTL.VariableReference) {
-    return { $: ftlSel.id.name, fn: isPlural ? 'number' : 'string' }
+    const fn = keys.every((k) => k.isNumeric || pluralCategories.has(k.name))
+      ? 'number'
+      : 'string'
+    return { $: ftlSel.id.name, fn }
   } else if (ftlSel instanceof FTL.StringLiteral) {
     return { _: ftlSel.value, fn: 'string' }
   } else {
-    const expr = expression(ftlSel, true)
-    // A plural `NUMBER($x)` selector means the same as `$x`,
-    // which is how it gets serialized.
-    if (
-      isPlural &&
-      expr.attr?.['fluent-fn'] === 'NUMBER' &&
-      expr.$ &&
-      !expr.opt
-    ) {
-      delete expr.attr
-    }
-    return expr
+    return expression(ftlSel, true)
   }
 }
 

@@ -273,50 +273,44 @@ class TestFluent(TestCase):
             }"""
         )
 
-    def test_number_plural_selector_round_trip(self):
-        msg = fluent_parse_message(
-            """
-            { NUMBER($num) ->
-                [one] One item
-               *[other] { $num } items
-            }
-            """
-        )
-        assert msg == SelectMessage(
+    def test_number_selector_round_trip(self):
+        for key in ("one", "foo"):
+            src = dedent(
+                f"""\
+                {{ NUMBER($num) ->
+                    [{key}] One item
+                   *[other] {{ $num }} items
+                }}"""
+            )
+            msg = fluent_parse_message(src)
+            assert msg == SelectMessage(
+                declarations={
+                    "num_1": Expression(
+                        VariableRef("num"), "number", attributes={"fluent-fn": "NUMBER"}
+                    )
+                },
+                selectors=(VariableRef("num_1"),),
+                variants={
+                    (key,): ["One item"],
+                    (CatchallKey("other"),): [Expression(VariableRef("num")), " items"],
+                },
+            )
+            assert fluent_serialize_message(msg) == src
+
+    def test_number_selector_with_no_fluent_fn(self):
+        msg = SelectMessage(
             declarations={"num": Expression(VariableRef("num"), "number")},
             selectors=(VariableRef("num"),),
-            variants={
-                ("one",): ["One item"],
-                (CatchallKey("other"),): [Expression(VariableRef("num")), " items"],
-            },
+            variants={("one",): ["One"], (CatchallKey("other"),): ["Other"]},
         )
-        res = fluent_serialize_message(msg)
-        assert res == dedent(
-            """\
-            { $num ->
-                [one] One item
-               *[other] { $num } items
-            }"""
-        )
-        assert fluent_parse_message(res) == msg
+        assert fluent_serialize_message(msg).startswith("{ $num ->")
 
-    def test_number_selector_keeps_function_name_if_not_plain_plural(self):
-        for source, options in (
-            ('{ NUMBER($num, type: "ordinal") ->\n [one] A\n *[other] B\n }', 1),
-            ("{ NUMBER($num) ->\n [foo] A\n *[other] B\n }", 0),
-        ):
-            msg = fluent_parse_message(source)
-            assert isinstance(msg, SelectMessage)
-            expr = msg.declarations["num_1"]
-            assert expr.attributes == {"fluent-fn": "NUMBER"}
-            assert len(expr.options) == options
-
-    def test_selectors_sharing_a_variable(self):
+    def test_number_and_plain_selectors_are_separate(self):
         msg = fluent_parse_message(
             """
             { $num ->
-                [foo] A
-               *[bar] B
+                [one] A
+               *[other] B
             }{ NUMBER($num) ->
                 [one] C
                *[other] D
@@ -325,8 +319,10 @@ class TestFluent(TestCase):
         )
         assert isinstance(msg, SelectMessage)
         assert msg.declarations == {
-            "num": Expression(VariableRef("num"), "string"),
-            "num_1": Expression(VariableRef("num"), "number"),
+            "num": Expression(VariableRef("num"), "number"),
+            "num_1": Expression(
+                VariableRef("num"), "number", attributes={"fluent-fn": "NUMBER"}
+            ),
         }
         assert msg.selectors == (VariableRef("num"), VariableRef("num_1"))
         assert fluent_parse_message(fluent_serialize_message(msg)) == msg

@@ -94,13 +94,7 @@ export function fluentSerializeMessage(
   const keys0 = variants[0][0]
   while (keys0.length) {
     const selName = message.sel[keys0.length - 1]
-    const selExpr = message.decl[selName]
-    const selector =
-      isIdentifier(selExpr.$) &&
-      !selExpr.opt &&
-      (selExpr.fn === 'number' || selExpr.fn === 'string')
-        ? '$' + selExpr.$
-        : expression(selExpr, undefined, true)
+    const selector = expression(message.decl[selName], undefined, true)
     let baseKeys = ''
     let selPattern: string[] | null = null
     let i = 0
