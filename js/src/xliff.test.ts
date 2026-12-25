@@ -59,6 +59,37 @@ describe('success', () => {
     '%1$@/%2$@',
     true
   )
+  ok(
+    'substitution variable',
+    [
+      {
+        $: 'items',
+        fn: 'substitution',
+        attr: { source: '%#@items@', substitution: true }
+      },
+      ' selected'
+    ],
+    '%#@items@ selected',
+    true
+  )
+  ok(
+    'indexed substitution variables',
+    [
+      {
+        $: 'files',
+        fn: 'substitution',
+        attr: { source: '%1$#@files@', substitution: '1' }
+      },
+      ' in ',
+      {
+        $: 'folders',
+        fn: 'substitution',
+        attr: { source: '%2$#@folders@', substitution: '2' }
+      }
+    ],
+    '%1$#@files@ in %2$#@folders@',
+    true
+  )
   ok('html elements', [{ open: 'b' }, 'bold', { close: 'b' }], '<b>bold</b>')
   ok(
     'standalone element',
