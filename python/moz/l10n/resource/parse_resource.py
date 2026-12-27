@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from os import PathLike, fspath
 from typing import cast
 
 from ..formats import Format, UnsupportedFormat, detect_format
@@ -39,7 +40,7 @@ except ImportError:
 
 
 def parse_resource(
-    input: Format | str | None,
+    input: Format | str | PathLike[str] | None,
     source: str | bytes | None = None,
     *,
     android_ascii_spaces: bool = False,
@@ -53,14 +54,14 @@ def parse_resource(
     Parse a Resource from its string representation.
 
     The first argument may be an explicit Format,
-    the file path as a string, or None.
-    For the latter two types,
-    an attempt is made to detect the appropriate format.
+    a file path (a string or a path-like object), or None.
+    Unless given an explicit Format, the parser tries to detect the format
+    from the file extension and/or contents.
 
-    If the first argument is a string path,
-    the `source` argument is optional,
-    as the file will be opened and read if `source` is not set.
+    If a path is given, the file is read only when `source` is None.
     """
+    if isinstance(input, PathLike):
+        input = fspath(input)
     input_is_file = False
     if source is None:
         if not isinstance(input, str):

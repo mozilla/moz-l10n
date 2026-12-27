@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from importlib.util import find_spec
+from pathlib import Path
 from unittest import TestCase, skipIf
 
 from moz.l10n.formats import Format, UnsupportedFormat
@@ -48,6 +49,16 @@ class TestResource(TestCase):
             assert all(
                 isinstance(s, str) for s in serialize_resource(res, trim_comments=True)
             )
+
+    def test_parse_path(self):
+        path = Path(__file__).parent / "formats" / "data" / "foo.po"
+        assert parse_resource(path) == parse_resource(str(path))
+
+    def test_path_with_source(self):
+        source = 'msgid "hello"\nmsgstr "bonjour"\n'
+        assert parse_resource(Path("missing.po"), source) == parse_resource(
+            Format.gettext, source
+        )
 
     def test_need_for_polib_workaround(self):
         """
