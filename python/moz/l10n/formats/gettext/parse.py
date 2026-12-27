@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from os import PathLike, fspath
 
 from polib import pofile
 
@@ -35,13 +36,16 @@ from .. import Format
 
 
 def gettext_parse(
-    source: str | bytes,
+    source: str | bytes | PathLike[str],
     *,
     plurals: Sequence[str] | None = None,
     skip_obsolete: bool = False,
 ) -> Resource[Message]:
     """
-    Parse a .po or .pot file into a message resource
+    Parse a .po or .pot file into a message resource.
+
+    `source` may be a file path (a string or a path-like object)
+    or the file contents as a string or UTF-8 bytes.
 
     Message identifiers may have one or two parts,
     with the second one holding the optional message context.
@@ -61,6 +65,8 @@ def gettext_parse(
     - `flag`: separately for each flag
     - `plural`
     """
+    if isinstance(source, PathLike):
+        source = fspath(source)
     pf = pofile(source if isinstance(source, str) else str(source, "utf8"))
     res_comment = pf.header.lstrip("\n").rstrip()
     res_meta: list[Metadata] = [

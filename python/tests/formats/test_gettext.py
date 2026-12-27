@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 from importlib.resources import files
+from pathlib import Path
 from unittest import TestCase
 
 from moz.l10n.formats import Format
@@ -37,6 +38,19 @@ res_path = str(files("tests.formats").joinpath("data").joinpath("foo.po"))
 
 
 class TestGettext(TestCase):
+    def test_parse_pathlike(self):
+        class POFile:
+            def __fspath__(self) -> str:
+                return res_path
+
+        expected = gettext_parse(res_path)
+        assert gettext_parse(Path(res_path)) == expected
+        assert gettext_parse(POFile()) == expected
+
+    def test_parse_bytes(self):
+        source = 'msgid "hello"\nmsgstr "café"\n'
+        assert gettext_parse(source.encode()) == gettext_parse(source)
+
     def test_parse(self):
         res = gettext_parse(res_path)
         assert res == Resource(
