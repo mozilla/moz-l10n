@@ -1507,16 +1507,119 @@ class TestXliff1(TestCase):
                     <source>This is the string variant for other devices</source>
                   </trans-unit>
                   <trans-unit id="one_substitution">
-                    <source>%2$#@strings@</source>
+                    <source>This %1$@ has %2$#@strings@.</source>
                   </trans-unit>
                   <trans-unit id="one_substitution|==|substitutions.strings.plural.one">
-                    <source>This %1$@ has %2$lld string.</source>
+                    <source>%2$lld string</source>
                   </trans-unit>
                   <trans-unit id="one_substitution|==|substitutions.strings.plural.other">
-                    <source>This %1$@ has %2$lld strings.</source>
+                    <source>%2$lld strings</source>
                   </trans-unit>
                 </body>
               </file>
             </xliff>
             """)
         assert "".join(xliff_serialize(res, source_entries=True)) == exp
+
+    def test_serialize_xcstrings_multiple_substitutions(self):
+        xml = dedent("""\
+            <?xml version="1.0" encoding="utf-8"?>
+            <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 http://docs.oasis-open.org/xliff/v1.2/os/xliff-core-1.2-strict.xsd">
+              <file original="catalog2.xcstrings" source-language="en" target-language="fi" datatype="plaintext">
+                <header>
+                  <tool tool-id="com.apple.dt.xcode" tool-name="Xcode" tool-version="26.1.1" build-num="17B100"/>
+                </header>
+                <body>
+                  <trans-unit id="multiple_substitutions">
+                    <source>This app has %1$#@strings@ in %2$#@catalogs@.</source>
+                    <note>base comment</note>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.strings.plural.one">
+                    <source>%1$lld string</source>
+                    <note>strings comment</note>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.strings.plural.other">
+                    <source>%1$lld strings</source>
+                    <note>strings comment</note>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.catalogs.plural.one">
+                    <source>%2$lld catalog</source>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.catalogs.plural.other">
+                    <source>%2$lld catalogs</source>
+                  </trans-unit>
+                </body>
+              </file>
+            </xliff>
+            """)
+
+        res = xliff_parse(xml, source_entries=True)
+        assert "".join(xliff_serialize(res, source_entries=True)) == xml
+
+        # With no target values, the message has no selectors or variants,
+        # and the units are reconstructed from their source metadata.
+        res = xliff_parse(xml)
+        assert "".join(xliff_serialize(res)) == xml
+
+    def test_serialize_xcstrings_multiple_substitutions_target(self):
+        # The target reorders the substitutions, and one of them
+        # has no target values for its segments.
+        xml = dedent("""\
+            <?xml version="1.0" encoding="utf-8"?>
+            <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 http://docs.oasis-open.org/xliff/v1.2/os/xliff-core-1.2-strict.xsd">
+              <file original="catalog2.xcstrings" source-language="en" target-language="fi" datatype="plaintext">
+                <header>
+                  <tool tool-id="com.apple.dt.xcode" tool-name="Xcode" tool-version="26.1.1" build-num="17B100"/>
+                </header>
+                <body>
+                  <trans-unit id="multiple_substitutions">
+                    <source>This app has %1$#@strings@ in %2$#@catalogs@.</source>
+                    <target>%2$#@catalogs@ sisältää %1$#@strings@.</target>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.catalogs.plural.one">
+                    <source>%2$lld catalog</source>
+                    <target>%2$lld luettelo</target>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.catalogs.plural.other">
+                    <source>%2$lld catalogs</source>
+                    <target>%2$lld luetteloa</target>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.strings.plural.one">
+                    <source>%1$lld string</source>
+                  </trans-unit>
+                  <trans-unit id="multiple_substitutions|==|substitutions.strings.plural.other">
+                    <source>%1$lld strings</source>
+                  </trans-unit>
+                </body>
+              </file>
+            </xliff>
+            """)
+
+        res = xliff_parse(xml)
+        assert "".join(xliff_serialize(res)) == xml
+
+    def test_serialize_xcstrings_multiple_substitutions_unsupported(self):
+        # Variation which depends on both selectors at once cannot be
+        # represented as separate substitution segments.
+        res = xliff_parse(xcstrings, source_entries=True)
+        entry = cast(Entry[SelectMessage], res.sections[1].entries[1])
+        msg = entry.value
+        # Duplicate the single substitution as a second selector,
+        # with a suffix which depends on both selectors.
+        msg.declarations["catalogs"] = Expression(
+            VariableRef("catalogs"),
+            "integer",
+            attributes={"source": "%3$#@catalogs@", "substitution": "3"},
+        )
+        msg.selectors = (VariableRef("strings"), VariableRef("catalogs"))
+        variants = {}
+        for (key,), pattern in msg.variants.items():
+            for other in ("one", CatchallKey("other")):
+                variants[(key, other)] = [
+                    *pattern,
+                    " same" if key == other else " diff",
+                ]
+        msg.variants = variants
+
+        with self.assertRaisesRegex(ValueError, "Cannot extract"):
+            list(xliff_serialize(res, source_entries=True))
