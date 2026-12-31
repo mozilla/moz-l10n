@@ -108,7 +108,7 @@ def android_parse(
     if root.tag != "resources":
         raise ValueError(f"Unsupported root node: {root}")
     if root.text and not root.text.isspace():
-        log.warning(f"Unexpected text in resource: {root.text}")
+        log.warning(f"Unexpected text in resource before first entry: {root.text!r}")
     res: Resource[Message] = Resource(Format.android, [Section((), [])])
     root_comments = [c.text for c in root.itersiblings(etree.Comment, preceding=True)]
     if root_comments:
@@ -154,7 +154,7 @@ def android_parse(
 
             elif el.tag == "plurals":
                 if el.text and not el.text.isspace():
-                    log.warning(f"Unexpected text in {name} plurals: {el.text}")
+                    log.warning(f"Unexpected text in {name} plurals: {el.text!r}")
                 else:
                     value = parse_plurals(
                         name, el, ascii_spaces, literal_quotes, comment.extend
@@ -165,7 +165,7 @@ def android_parse(
 
             elif el.tag == "string-array":
                 if el.text and not el.text.isspace():
-                    log.warning(f"Unexpected text in {name} string-array: {el.text}")
+                    log.warning(f"Unexpected text in {name} string-array: {el.text!r}")
                 idx = 0
                 for item in el:
                     if isinstance(item, etree._Comment):
@@ -185,7 +185,7 @@ def android_parse(
                         raise ValueError(f"Unsupported {name} string-array child: {cs}")
                     if item.tail and not item.tail.isspace():
                         log.warning(
-                            f"Unexpected text in {name} string-array: {item.tail}"
+                            f"Unexpected text in {name} string-array after item: {item.tail!r}"
                         )
 
             else:
@@ -194,7 +194,11 @@ def android_parse(
             if comment:
                 comment.clear()
         if el.tail and not el.tail.isspace():
-            log.warning(f"Unexpected text in resource: {el.tail}")
+            if isinstance(el, etree._Comment):
+                context = "after comment"
+            else:
+                context = f"after <{el.tag} name={el.attrib.get('name')!r}>"
+            log.warning(f"Unexpected text in resource {context}: {el.tail!r}")
     return res
 
 
@@ -310,7 +314,10 @@ def parse_plurals(
             cs = etree.tostring(item, encoding="unicode")
             raise ValueError(f"Unsupported {name} plurals child: {cs}")
         if item.tail and not item.tail.isspace():
-            log.warning(f"Unexpected text in {name} plurals: {item.tail}")
+            log.warning(
+                f"Unexpected text in {name} plurals after item "
+                f"quantity={item.attrib.get('quantity')!r}: {item.tail!r}"
+            )
     return msg
 
 

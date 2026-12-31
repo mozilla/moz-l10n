@@ -940,3 +940,21 @@ class TestAndroid(TestCase):
                     attributes={"source": f"%{number_string}$te"},
                 ),
             ]
+
+    def test_unexpected_tail_text_warning_names_preceding_entry(self):
+        # A stray trailing quote after an entry should warn with enough
+        # context to find it, not just the quote itself.
+        source = dedent("""\
+            <?xml version="1.0" encoding="utf-8"?>
+            <resources>
+              <string name="browser_menu_more_settings">More</string>"
+            </resources>
+            """)
+        with self.assertLogs("moz.l10n.formats.android.parse", level="WARNING") as logs:
+            res = android_parse(source)
+        assert len(logs.output) == 1
+        assert "browser_menu_more_settings" in logs.output[0]
+        assert "'\"\\n'" in logs.output[0] or '"\\n"' in logs.output[0]
+        entries = res.sections[0].entries
+        assert len(entries) == 1
+        assert entries[0].id == ("browser_menu_more_settings",)
